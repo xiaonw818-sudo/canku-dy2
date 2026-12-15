@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>下一站，你的网站 · 设计超能力</title>
+  <meta name="description" content="挑选喜欢的网页设计，预览交互动效，复制提示词，创作自己的网站。">
+  <link rel="icon" href="assets/power-mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/orbit-display.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    :root {
+      --u: max(calc(100vw / 1440), calc(100vh / 810));
+      --bg: #02040D;
+      --white: #FFFFFF;
+      --muted: #CDD2E6;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--white);
+      font-family: 'Urbanist', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    @media (pointer: fine) {
+      .stage,
+      .stage * {
+        cursor: none !important;
+      }
+    }
+
+    .stage {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* 1440x810 cover frame without transform so fixed children pin cleanly on phones */
+    .frame {
+      position: fixed;
+      width: calc(1440 * var(--u));
+      height: calc(810 * var(--u));
+      left: calc(50% - 720 * var(--u));
+      top: calc(50% - 405 * var(--u));
+      overflow: hidden;
+    }
+
+    /* Base static fallback plate */
+    .plate {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Real-time WebGL 2.5D head parallax + zero-ghosting 360° eye tracking canvas */
+    .hero-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+
+    .hero-canvas.is-ready {
+      opacity: 1;
+    }
+
+    /* Glass bubble helmet overlay */
+    .helmet {
+      position: absolute;
+      left: calc(451 * var(--u));
+      top: calc(144 * var(--u));
+      width: calc(538 * var(--u));
+      height: calc(538 * var(--u));
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+      z-index: 3;
+      mix-blend-mode: screen;
+      opacity: 0;
+      transform: translate3d(0, calc(-70 * var(--u)), 0);
+      will-change: transform, opacity;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 72%,
+        transparent 86%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 72%,
+        transparent 86%
+      );
+    }
+
+    /* 胸前头盔开关 */
+    .push-btn {
+      position: absolute;
+      left: calc(674 * var(--u));
+      top: calc(720 * var(--u));
+      width: calc(77 * var(--u));
+      height: calc(77 * var(--u));
+      border-radius: 50%;
+      z-index: 6;
+      border: calc(4 * var(--u)) solid #171B26;
+      outline: none;
+      background: radial-gradient(
+        circle at 36% 28%,
+        #FF7B72 0%,
+        #F02D22 36%,
+        #B80D0B 78%,
+        #730405 100%
+      );
+      box-shadow:
+        0 0 0 calc(2 * var(--u)) rgba(255, 255, 255, 0.24),
+        inset 0 calc(3 * var(--u)) calc(6 * var(--u)) rgba(255, 255, 255, 0.42),
+        inset 0 calc(-5 * var(--u)) calc(9 * var(--u)) rgba(45, 0, 0, 0.55),
+        0 calc(6 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      color: var(--white);
+      font-family: 'Urbanist', sans-serif;
+      font-weight: 700;
+      font-size: calc(16.5 * var(--u));
+      line-height: 0.96;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-shadow: 0 calc(1 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, 0.45);
+      transition: box-shadow 0.35s ease, filter 0.35s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .push-btn::after {
+      content: '';
+      position: absolute;
+      inset: calc(4 * var(--u)) calc(10 * var(--u)) calc(40 * var(--u)) calc(10 * var(--u));
+      border-radius: 50%;
+      background: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.42),
+        rgba(255, 255, 255, 0)
+      );
+      pointer-events: none;
+    }
+
+    .push-btn:focus-visible {
+      box-shadow:
+        0 0 0 calc(3 * var(--u)) rgba(255, 255, 255, 0.85),
+        0 0 calc(24 * var(--u)) rgba(255, 65, 54, 0.75);
+    }
+
+    .push-btn[aria-pressed='true'] {
+      filter: brightness(1.08);
+      box-shadow:
+        0 0 0 calc(2.2 * var(--u)) rgba(255, 190, 185, 0.55),
+        0 0 calc(22 * var(--u)) rgba(255, 48, 36, 0.92),
+        0 0 calc(46 * var(--u)) rgba(255, 32, 24, 0.58),
+        inset 0 calc(3 * var(--u)) calc(6 * var(--u)) rgba(255, 255, 255, 0.5),
+        inset 0 calc(-5 * var(--u)) calc(9 * var(--u)) rgba(60, 0, 0, 0.45);
+    }
+
+    .menu-btn {
+      position: absolute;
+      left: calc(1358 * var(--u));
+      top: calc(55 * var(--u));
+      z-index: 5;
+      width: calc(25 * var(--u));
+      height: calc(24 * var(--u));
+      background: transparent;
+      border: none;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: calc(5.5 * var(--u));
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .menu-btn span {
+      display: block;
+      width: calc(25 * var(--u));
+      height: calc(2.2 * var(--u));
+      border-radius: calc(2 * var(--u));
+      background: var(--white);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .menu-btn:hover span:nth-child(2) {
+      transform: scaleX(0.76);
+      transform-origin: right center;
+    }
+
+    /* Custom ring + dot cursor */
+    .cursor-dot,
+    .cursor-ring {
+      position: fixed;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      will-change: transform, opacity;
+    }
+
+    .cursor-dot {
+      width: 7px;
+      height: 7px;
+      margin-left: -3.5px;
+      margin-top: -3.5px;
+      border-radius: 50%;
+      background: var(--white);
+    }
+
+    .cursor-ring {
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+    }
+
+    .cursor-visible {
+      opacity: 1;
+    }
+
+    @media (pointer: coarse), (hover: none) {
+      .cursor-dot,
+      .cursor-ring {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-canvas {
+        display: none !important;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="entrance.css">
+  <script src="entrance.js" defer></script>
+</head>
+<body>
+  <main class="stage" id="stage" aria-labelledby="headline">
+    <div class="frame" id="frame">
+      <!-- Static fallback plate -->
+      <img
+        class="plate"
+        src="./assets/plate_custom.jpg"
+        alt="戴圆框眼镜的卡通宇航员，身后是发光的星球地平线"
+        decoding="async"
+        fetchpriority="high"
+      />
+
+      <!-- Zero-ghosting WebGL 2.5D head-turn + 360° real-time eye tracking -->
+      <canvas class="hero-canvas" id="heroCanvas" width="1344" height="756" aria-hidden="true"></canvas>
+
+      <!-- Glass bubble helmet -->
+      <img
+        class="helmet"
+        id="helmet"
+        src="assets/dome.jpg"
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+      />
+
+      <!-- Header -->
+      <a class="entry" lang="zh-CN" href="library.html#sites">进入网站<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+      <a class="logo" id="logo" href="#stage" aria-label="设计超能力，首页">
+        <img class="brand-symbol" src="assets/power-mark.svg" alt="">
+        <span class="logo-wordmark">设计超能力</span>
+      </a>
+
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="打开导航" aria-controls="homeNav" aria-expanded="false">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      <nav lang="zh-CN" class="home-nav" id="homeNav" aria-label="网站导航" hidden>
+        <a href="library.html#sites">网站作品</a>
+        <a href="library.html#dashboards">仪表盘</a>
+        <a href="library.html#favorites">我的收藏</a>
+        <a href="library.html#contact">联系我们</a>
+      </nav>
+
+      <!-- Hero Copy -->
+      <header class="copy-block">
+        <p class="eyebrow" id="eyebrow">设计灵感库</p>
+        <h1 class="headline" id="headline"><span>下一站</span><span class="headline-comma">，</span><em>你的网站</em></h1>
+        <p class="subtitle" id="subtitle">看中哪个设计，就带走它的提示词。</p>
+      </header>
+
+      <!-- Interactive Chest Button -->
+      <button
+        class="push-btn"
+        id="pushBtn"
+        type="button"
+        aria-pressed="false"
+        aria-label="开合宇航头盔" aria-describedby="captionRight"
+      >
+        <span id="helmetAction">出发</span>
+      </button>
+
+      <span class="caption caption-left" id="captionLeft">
+        <svg class="mouse-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 9-7 1.8L10 21Z"/></svg>
+        <svg class="touch-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15V6a2 2 0 0 1 4 0v6-2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v3q0 4-3 7H9l-5-7q-1-3 2-2l3 2ZM5 4a6 6 0 0 1 11-1"/></svg>
+        <span><span class="mouse-hint">移动鼠标</span><span class="touch-hint">滑动屏幕</span><span class="hint-extra">，和我对视</span></span>
+      </span>
+      <span class="caption caption-right" id="captionRight">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18a9 9 0 1 1 12 0M6 18h12v3H6Z"/><rect x="6.5" y="7" width="11" height="8" rx="3.5"/></svg>
+        <span><span class="hint-extra" id="helmetHint">点红按钮，</span><span id="helmetState">戴上头盔</span></span>
+      </span>
+    </div>
+
+    <!-- Custom Cursor -->
+    <div class="cursor-ring" id="cursorRing" aria-hidden="true"></div>
+    <div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
+  </main>
+
+  <script>
+    (() => {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const finePointer = window.matchMedia('(pointer: fine)').matches;
+
+      const frameEl = document.getElementById('frame');
+      const canvasEl = document.getElementById('heroCanvas');
+      const helmetEl = document.getElementById('helmet');
+      const pushBtn = document.getElementById('pushBtn');
+      const logoEl = document.getElementById('logo');
+      const menuBtn = document.getElementById('menuBtn');
+      const eyebrowEl = document.getElementById('eyebrow');
+      const headlineEl = document.getElementById('headline');
+      const subtitleEl = document.getElementById('subtitle');
+      const captionLeftEl = document.getElementById('captionLeft');
+      const captionRightEl = document.getElementById('captionRight');
+      const cursorDot = document.getElementById('cursorDot');
+      const cursorRing = document.getElementById('cursorRing');
+
+      /* ---------------------------------------------------------
+         1. Entrance Timeline (~1.8s Web Animations API)
+         --------------------------------------------------------- */
+      function runEntrance() {
+        if (reducedMotion || typeof Element.prototype.animate !== 'function') return;
+
+        const easeOut = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        const popEase = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+
+        logoEl.animate(
+          [
+            { opacity: 0, transform: 'translateY(-18px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: 520, delay: 80, easing: easeOut, fill: 'both' }
+        );
+
+        menuBtn.animate(
+          [
+            { opacity: 0, transform: 'translateY(-18px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: 520, delay: 140, easing: easeOut, fill: 'both' }
+        );
+
+        eyebrowEl.animate(
+          [
+            { opacity: 0, letterSpacing: '0.68em', paddingLeft: '0.68em', transform: 'translateY(-8px)' },
+            { opacity: 1, letterSpacing: '0.34em', paddingLeft: '0.34em', transform: 'translateY(0)' },
+          ],
+          { duration: 680, delay: 260, easing: easeOut, fill: 'both' }
+        );
+
+        headlineEl.animate(
+          [
+            { opacity: 0, filter: 'blur(14px)', transform: 'translateY(28px)' },
+            { opacity: 1, filter: 'blur(0px)', transform: 'translateY(0)' },
+          ],
+          { duration: 760, delay: 460, easing: easeOut, fill: 'both' }
+        );
+
+        subtitleEl.animate(
+          [
+            { opacity: 0, transform: 'translateY(14px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: 560, delay: 860, easing: easeOut, fill: 'both' }
+        );
+
+        captionLeftEl.animate(
+          [
+            { opacity: 0, transform: 'translateY(12px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: 520, delay: 1020, easing: easeOut, fill: 'both' }
+        );
+
+        captionRightEl.animate(
+          [
+            { opacity: 0, transform: 'translateY(12px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: 520, delay: 1080, easing: easeOut, fill: 'both' }
+        );
+
+        pushBtn.animate(
+          [
+            { transform: 'scale(.92)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: 540, delay: 1260, easing: popEase, fill: 'both' }
+        );
+      }
+
+      runEntrance();
+
+      /* ---------------------------------------------------------
+         2. Helmet Toggle (720ms overshoot drop + 320ms button press)
+         --------------------------------------------------------- */
+      let helmetOn = false;
+      let helmetAnim = null;
+
+      function getUnitPx() {
+        return document.getElementById('frame').getBoundingClientRect().width / 1440;
+      }
+
+      function toggleHelmet() {
+        helmetOn = !helmetOn;
+        pushBtn.setAttribute('aria-pressed', String(helmetOn));
+        document.getElementById('helmetAction').textContent = helmetOn ? '摘下' : '出发';
+        document.getElementById('helmetHint').textContent = helmetOn ? '再点一次，' : '点红按钮，';
+        document.getElementById('helmetState').textContent = helmetOn ? '摘下头盔' : '戴上头盔';
+
+        if (!reducedMotion && typeof pushBtn.animate === 'function') {
+          pushBtn.animate(
+            [
+              { transform: 'scale(1)' },
+              { transform: 'scale(0.88)', offset: 0.42 },
+              { transform: 'scale(1)' },
+            ],
+            { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        }
+
+        const dropDist = -70 * getUnitPx();
+        const overshootDist = 8 * getUnitPx();
+
+        if (helmetAnim) {
+          helmetAnim.cancel();
+          helmetAnim = null;
+        }
+
+        if (reducedMotion || typeof helmetEl.animate !== 'function') {
+          helmetEl.style.opacity = helmetOn ? '1' : '0';
+          helmetEl.style.transform = helmetOn
+            ? 'translate3d(0, 0, 0)'
+            : `translate3d(0, ${dropDist}px, 0)`;
+          return;
+        }
+
+        if (helmetOn) {
+          helmetAnim = helmetEl.animate(
+            [
+              { opacity: 0, transform: `translate3d(0, ${dropDist}px, 0)` },
+              { opacity: 1, transform: `translate3d(0, ${overshootDist}px, 0)`, offset: 0.72 },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 720,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'forwards',
+            }
+          );
+        } else {
+          helmetAnim = helmetEl.animate(
+            [
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+              { opacity: 0.9, transform: `translate3d(0, ${overshootDist * 0.6}px, 0)`, offset: 0.24 },
+              { opacity: 0, transform: `translate3d(0, ${dropDist}px, 0)` },
+            ],
+            {
+              duration: 720,
+              easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+              fill: 'forwards',
+            }
+          );
+        }
+      }
+
+      pushBtn.addEventListener('click', toggleHelmet);
+
+      /* ---------------------------------------------------------
+         3. Pointer & Custom Cursor Tracking
+         --------------------------------------------------------- */
+      let pointerX = window.innerWidth * 0.5;
+      let pointerY = window.innerHeight * 0.5;
+      let ringX = pointerX;
+      let ringY = pointerY;
+      let cursorShown = false;
+
+      // Normalized target look vector relative to character eyes: x,y in [-1, 1]
+      let targetLookX = 0;
+      let targetLookY = 0;
+      let headX = 0;
+      let headY = 0;
+      let eyeX = 0;
+      let eyeY = 0;
+      let lastMoveTs = performance.now();
+      let idleStartTs = null;
+
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function showCursor() {
+        if (!finePointer || cursorShown) return;
+        cursorShown = true;
+        cursorDot.classList.add('cursor-visible');
+        cursorRing.classList.add('cursor-visible');
+      }
+
+      function hideCursor() {
+        if (!cursorShown) return;
+        cursorShown = false;
+        cursorDot.classList.remove('cursor-visible');
+        cursorRing.classList.remove('cursor-visible');
+      }
+
+      function updatePointer(clientX, clientY) {
+        const now = performance.now();
+        pointerX = clientX;
+        pointerY = clientY;
+        lastMoveTs = now;
+        idleStartTs = null;
+
+        if (finePointer) {
+          if (!cursorShown) {
+            ringX = clientX;
+            ringY = clientY;
+          }
+          showCursor();
+        }
+
+        const rect = frameEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          // Character eyes center sits at (~49% width, ~54% height) of the 16:9 frame
+          const relX = (clientX - rect.left) / rect.width;
+          const relY = (clientY - rect.top) / rect.height;
+          targetLookX = clamp((relX - 0.49) / 0.36, -1, 1);
+          targetLookY = clamp((relY - 0.54) / 0.36, -1, 1);
+        }
+      }
+
+      window.addEventListener('pointermove', (e) => updatePointer(e.clientX, e.clientY), { passive: true });
+      window.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches && e.touches.length > 0) {
+            updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        },
+        { passive: true }
+      );
+      document.addEventListener('pointerleave', hideCursor);
+      window.addEventListener('blur', hideCursor);
+
+      /* ---------------------------------------------------------
+         4. Zero-Ghosting WebGL 2.5D Head Parallax + 360° Eye Engine
+         --------------------------------------------------------- */
+      let gl = null;
+      let glReady = false;
+      let uHeadLoc = null;
+      let uEyeLoc = null;
+      let uBlinkLoc = null;
+
+      function loadImage(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+
+      function createTexture(glCtx, img, unit) {
+        const tex = glCtx.createTexture();
+        glCtx.activeTexture(glCtx.TEXTURE0 + unit);
+        glCtx.bindTexture(glCtx.TEXTURE_2D, tex);
+        glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_WRAP_S, glCtx.CLAMP_TO_EDGE);
+        glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_WRAP_T, glCtx.CLAMP_TO_EDGE);
+        glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_MIN_FILTER, glCtx.LINEAR);
+        glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_MAG_FILTER, glCtx.LINEAR);
+        glCtx.texImage2D(glCtx.TEXTURE_2D, 0, glCtx.RGBA, glCtx.RGBA, glCtx.UNSIGNED_BYTE, img);
+        return tex;
+      }
+
+      async function initWebGL() {
+        if (reducedMotion) return;
+        gl = canvasEl.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+        if (!gl) return;
+
+        const vsSrc = `
+          attribute vec2 aPos;
+          varying vec2 vUv;
+          void main() {
+            vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+            gl_Position = vec4(aPos, 0.0, 1.0);
+          }
+        `;
+
+        const fsSrc = `
+          precision highp float;
+          varying vec2 vUv;
+          uniform sampler2D uPlate;
+          uniform sampler2D uIris;
+          uniform sampler2D uMask;
+          uniform vec2 uHead;
+          uniform vec2 uEye;
+          uniform float uBlink;
+
+          void main() {
+            // Keep head parallax ultra-subtle (0.0045 / 0.0028) so face & round glasses stay 100% rigid with zero warping
+            float depth0 = texture2D(uMask, vUv).g;
+            vec2 uvHead = clamp(vUv + vec2(-uHead.x * 0.0045, -uHead.y * 0.0028) * depth0, 0.0, 1.0);
+
+            // Base face + glasses + hair with rim light (100% single sharp frame, zero double edges)
+            vec3 baseColor = texture2D(uPlate, uvHead).rgb;
+
+            // Exact sclera opening mask (R channel) in head-transformed space
+            float scleraMask = texture2D(uMask, uvHead).r;
+
+            if (scleraMask > 0.004) {
+              // Natural blink compresses the eye opening vertically around eye midline (y = 408 / 756)
+              float eyeMidY = 408.0 / 756.0;
+              float openHalfH = mix(0.032, 0.001, uBlink);
+              float dyEye = abs(uvHead.y - eyeMidY);
+              float lidOpen = 1.0 - smoothstep(openHalfH - 0.004, openHalfH + 0.002, dyEye);
+
+              // Shift iris cleanly inside the sclera opening in real time (360-degree gaze)
+              vec2 irisShift = vec2(-uEye.x * (13.5 / 1344.0), -uEye.y * (6.0 / 756.0));
+              vec4 irisSample = texture2D(uIris, clamp(uvHead + irisShift, 0.0, 1.0));
+
+              // Soft eyelid cast shadow on top of the moving iris so it sits naturally inside the socket
+              float topShade = mix(0.76, 1.0, smoothstep(eyeMidY - 0.026, eyeMidY - 0.005, uvHead.y));
+              vec3 irisRgb = irisSample.rgb * topShade;
+
+              // Composite moving iris inside eye socket
+              vec3 openEyeColor = mix(baseColor, irisRgb, irisSample.a * scleraMask);
+
+              // Eyelid skin color when blinking
+              vec3 lidColor = vec3(0.84, 0.62, 0.52) * mix(0.72, 1.0, smoothstep(0.0, 0.014, dyEye));
+              baseColor = mix(baseColor, mix(lidColor, openEyeColor, lidOpen), scleraMask);
+            }
+
+            gl_FragColor = vec4(baseColor, 1.0);
+          }
+        `;
+
+        function compile(type, src) {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            console.error(gl.getShaderInfoLog(sh));
+            return null;
+          }
+          return sh;
+        }
+
+        const vs = compile(gl.VERTEX_SHADER, vsSrc);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return;
+
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          console.error(gl.getProgramInfoLog(prog));
+          return;
+        }
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(prog, 'aPos');
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+        try {
+          const [plateImg, irisImg, maskImg] = await Promise.all([
+            loadImage('./assets/plate_no_iris.jpg?v=5'),
+            loadImage('./assets/iris_layer.png?v=5'),
+            loadImage('./assets/eye_depth_mask.png?v=5'),
+          ]);
+
+          createTexture(gl, plateImg, 0);
+          createTexture(gl, irisImg, 1);
+          createTexture(gl, maskImg, 2);
+
+          gl.uniform1i(gl.getUniformLocation(prog, 'uPlate'), 0);
+          gl.uniform1i(gl.getUniformLocation(prog, 'uIris'), 1);
+          gl.uniform1i(gl.getUniformLocation(prog, 'uMask'), 2);
+
+          uHeadLoc = gl.getUniformLocation(prog, 'uHead');
+          uEyeLoc = gl.getUniformLocation(prog, 'uEye');
+          uBlinkLoc = gl.getUniformLocation(prog, 'uBlink');
+
+          gl.viewport(0, 0, canvasEl.width, canvasEl.height);
+          glReady = true;
+          canvasEl.classList.add('is-ready');
+        } catch (err) {
+          console.error('Failed to load 2.5D hero textures:', err);
+        }
+      }
+
+      initWebGL();
+
+      /* ---------------------------------------------------------
+         5. Main rAF Loop (Cursor + Head Parallax + Eye Tracking + Blink)
+         --------------------------------------------------------- */
+      let nextBlinkTs = performance.now() + 3400;
+      let blinkStartTs = null;
+      const BLINK_DURATION = 165;
+
+      function tick(now) {
+        // Custom cursor update
+        if (finePointer && cursorShown) {
+          cursorDot.style.transform = `translate3d(${pointerX}px, ${pointerY}px, 0)`;
+          ringX += (pointerX - ringX) * 0.55;
+          ringY += (pointerY - ringY) * 0.55;
+          cursorRing.style.transform = `translate3d(${ringX}px, ${ringY}px, 0)`;
+        }
+
+        if (glReady) {
+          let desiredX = targetLookX;
+          let desiredY = targetLookY;
+
+          // After 3.5s idle, gently look side to side on its own
+          if (now - lastMoveTs >= 3500) {
+            if (idleStartTs === null) idleStartTs = now;
+            const t = (now - idleStartTs) / 1000;
+            desiredX = Math.sin(t * 0.85) * 0.68;
+            desiredY = Math.sin(t * 0.52) * 0.16;
+          }
+
+          // Eyes lead faster (0.26) than head (0.11) for lifelike Pixar responsiveness
+          eyeX += (desiredX - eyeX) * 0.26;
+          eyeY += (desiredY - eyeY) * 0.26;
+          headX += (desiredX - headX) * 0.11;
+          headY += (desiredY - headY) * 0.11;
+
+          // Natural periodic blink
+          let blinkVal = 0.0;
+          if (blinkStartTs === null && now >= nextBlinkTs) {
+            blinkStartTs = now;
+          }
+          if (blinkStartTs !== null) {
+            const p = (now - blinkStartTs) / BLINK_DURATION;
+            if (p >= 1.0) {
+              blinkStartTs = null;
+              nextBlinkTs = now + 3200 + Math.random() * 2600;
+            } else {
+              blinkVal = Math.sin(p * Math.PI);
+            }
+          }
+
+          gl.uniform2f(uHeadLoc, headX, headY);
+          gl.uniform2f(uEyeLoc, eyeX, eyeY);
+          gl.uniform1f(uBlinkLoc, blinkVal);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
